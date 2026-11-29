@@ -2,6 +2,9 @@
   "name": "kendikitabiniyaz",
   "main": "./worker.js",
   "compatibility_date": "2026-11-28",
+  "routes": [
+    { "pattern": "kendikitabiniyaz.com/api/*", "zone_name": "kendikitabiniyaz.com" }
+  ],
   "workers_dev": true,
   "ai": { "binding": "AI" },
   "durable_objects": {
