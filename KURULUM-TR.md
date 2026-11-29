@@ -17,7 +17,7 @@ Firebase Hosting’in Spark planında ücretsiz kotası vardır: 10 GB depolama 
 
 ## Yapay zekâ
 
-Yayımlama öncesi içerik denetimi Cloudflare Worker üzerinden çalışır. Site Firebase Hosting'de açık kalabilir; bu Worker yalnızca içerik denetimi ve yazar token/seviye işlemlerini yürütür. `wrangler.jsonc` dosyası `kendikitabiniyaz.com/api/*` isteklerini Worker'a yönlendirecek şekilde ayarlanmıştır.
+Yayımlama öncesi içerik denetimi Cloudflare Worker üzerinden çalışır. Site Firebase Hosting'de açık kalabilir; bu Worker yalnızca içerik denetimini ve neuron sınırını yürütür. `wrangler.jsonc` dosyası `kendikitabiniyaz.com/api/*` isteklerini Worker'a yönlendirecek şekilde ayarlanmıştır.
 
 Yapay zekâ API sunucusunu yayımlamak için `YAPAY-ZEKA-BAGLANTISINI-YAYINLA.bat` dosyasına çift tıklayın. Önce Node.js kurulu olmalı. Açılan tarayıcıda Cloudflare hesabına giriş yapıp izin verin. Bu işlem ana sayfanın Firebase Hosting'deki dosyalarını değiştirmez; yalnızca Cloudflare API sunucusunu yayımlar ve `/api/*` yollarına bağlar. Özel alan adının Cloudflare DNS'inde etkin olması ve ilgili DNS kaydının proxy üzerinden (turuncu bulut) geçmesi gerekir; proxy durumu doğru değilse, DNS ayarlarını değiştirmeden önce hata mesajını kontrol edin.
 
@@ -26,11 +26,9 @@ Yapay zekâ API sunucusunu yayımlamak için `YAPAY-ZEKA-BAGLANTISINI-YAYINLA.ba
 Worker'da ayrıca içerik denetimi için günlük 8.500 tahmini neuron sınırı vardır. İçerik denetiminin her 9.000 karakterlik parçası 25 tahmini birim kullanır. Bu, Cloudflare'ın gerçek tüketimini birebir ölçmez; bu Worker'ın isteklerini sınırlayan emniyet paylı bir tahmindir. Sayaç UTC 00.00'da (Türkiye saatiyle 03.00) sıfırlanır. Cloudflare gerçek ücretsiz kotayı daha önce doldurursa Worker o günün kalanında AI isteklerini durdurur.
 
 
-## Token sistemi
+## Yazar seviyeleri
 
-Her kullanıcıya Türkiye saatiyle her gün 00.00'da 100 token verilir. Kalan token menüde görünür. Yazarın kitap ve şiirlerindeki her 5.000 kelimede seviyesi bir artar; ulaşılan her yeni seviye için bir kez 10 bonus token verilir. Bonuslar günlük sıfırlamada silinmez. Bakiye Cloudflare tarafında kullanıcı hesabına göre tutulur; bu sayaç sunucuya taşınmadan yalnızca HTML sayfası token kontrolü yapamaz.
-
-Token ödülleri için yazarın Google veya e-posta/parola hesabıyla giriş yapması gerekir; anonim oturum token kazanmaz. Öne çıkan kitap sıralaması görüntülenme sayısına ek olarak yazar seviyesinden de puan alır; daha yüksek seviyeli yazarların görünme olasılığı yükselir.
+Yazar seviyesi kitap ve şiirlerdeki toplam kelime sayısına göre her 5.000 kelimede bir artar. Ana sayfada yazar seviyesi gösterilir; öne çıkan kitap sıralamasında görüntülenme sayısına ek olarak yazar seviyesinden de puan alınır.
 
 
 ## Yayın öncesi otomatik içerik kontrolü
