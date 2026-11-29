@@ -9,7 +9,7 @@
   "ai": { "binding": "AI" },
   "durable_objects": {
     "bindings": [
-      { "name": "NEURON_BUDGET", "class_name": "DailyTokenBalance" }
+      { "name": "TOKENS", "class_name": "DailyTokenBalance" }
     ]
   },
   "migrations": [
