@@ -1,0 +1,86 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function validPublicationAgreement(kind) {
+      return request.auth != null
+        && request.resource.data.publicationAgreementId is string
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid)/publicationAgreements/$(request.resource.data.publicationAgreementId))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)/publicationAgreements/$(request.resource.data.publicationAgreementId)).data.ownerUid == request.auth.uid
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)/publicationAgreements/$(request.resource.data.publicationAgreementId)).data.workType == kind
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)/publicationAgreements/$(request.resource.data.publicationAgreementId)).data.workId == request.resource.data.publicationWorkId
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)/publicationAgreements/$(request.resource.data.publicationAgreementId)).data.agreementVersion == request.resource.data.rightsAgreementVersion;
+    }
+    match /users/{uid}/publicationAgreements/{agreementId} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.data.ownerUid == uid
+        && request.resource.data.workId is string
+        && request.resource.data.workType in ['books', 'poems']
+        && request.resource.data.workTitle is string
+        && request.resource.data.agreementVersion == '2026-11-28-v1'
+        && request.resource.data.acceptedAt is timestamp
+        && request.resource.data.serverRecordedAt == request.time;
+      allow update, delete: if false;
+    }
+    match /publicBooks/{bookId} {
+      allow read: if resource.data.published == true;
+      allow create: if request.auth != null
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.published == true
+        && request.resource.data.title is string
+        && validPublicationAgreement('books');
+      allow update: if (request.auth != null
+          && resource.data.ownerUid == request.auth.uid
+          && request.resource.data.ownerUid == resource.data.ownerUid
+          && request.resource.data.published == true
+          && validPublicationAgreement('books'))
+        || (resource.data.published == true
+          && request.resource.data.published == true
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['views'])
+          && request.resource.data.views == resource.data.get('views', 0) + 1);
+      allow delete: if request.auth != null && resource.data.ownerUid == request.auth.uid;
+    }
+    match /publicPoems/{poemId} {
+      allow read: if resource.data.published == true;
+      allow create: if request.auth != null
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.published == true
+        && request.resource.data.content is string
+        && validPublicationAgreement('poems');
+      allow update: if request.auth != null
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.published == true
+        && validPublicationAgreement('poems');
+      allow delete: if request.auth != null && resource.data.ownerUid == request.auth.uid;
+    }
+    match /siteInbox/{messageId} {
+      allow create: if request.resource.data.keys().hasOnly(['kind', 'workType', 'workId', 'workTitle', 'name', 'email', 'category', 'message', 'status', 'createdAt'])
+        && request.resource.data.kind in ['contact', 'report']
+        && request.resource.data.email is string
+        && request.resource.data.email.size() <= 200
+        && request.resource.data.category in ['support', 'copyright', 'privacy', 'other', 'policy', 'harassment', 'spam']
+        && request.resource.data.message is string
+        && request.resource.data.message.size() >= 8
+        && request.resource.data.message.size() <= 3000
+        && request.resource.data.status == 'new'
+        && request.resource.data.createdAt == request.time
+        && ((request.resource.data.kind == 'contact'
+          && request.resource.data.name is string
+          && request.resource.data.name.size() <= 100
+          && request.resource.data.category in ['support', 'copyright', 'privacy', 'other'])
+          || (request.resource.data.kind == 'report'
+          && request.resource.data.workType in ['books', 'poems']
+          && request.resource.data.workId is string
+          && request.resource.data.workId.size() <= 128
+          && request.resource.data.workTitle is string
+          && request.resource.data.workTitle.size() <= 180
+          && request.resource.data.category in ['copyright', 'policy', 'harassment', 'spam', 'other']));
+      allow read, update, delete: if false;
+    }    // AI usage counters can only be read or written by the trusted server.
+    match /aiUsage/{usageId} {
+      allow read, write: if false;
+    }
+  }
+}
