@@ -225,6 +225,10 @@ export class DailyTokenBalance {
       this.sql.exec("UPDATE neuron_wallet SET used = ? WHERE id = 1", budget.used);
       return json({ ok: true, used: budget.used, budget: NEURON_BUDGET });
     }
+
+    if (action !== "balance" && action !== "level") {
+      return json({ error: "İşlem bulunamadı." }, 404);
+    }
     const today = dailyKey();
     let row = this.sql.exec("SELECT day, daily, bonus, level FROM token_wallet WHERE id = 1").toArray()[0];
     if (!row) {
@@ -235,22 +239,7 @@ export class DailyTokenBalance {
       row.day = today;
       row.daily = DAILY_TOKENS;
     }
-    } else if (action === "level") {
-      const body = await request.json().catch(() => ({}));
-      const reached = Math.max(1, Math.floor(Number(body.level) || 1));
-      const reward = Math.max(0, reached - row.level) * 10;
-      if (reward) {
-        row.level = reached;
-        row.bonus += reward;
-        this.sql.exec("UPDATE token_wallet SET level = ?, bonus = ? WHERE id = 1", row.level, row.bonus);
-      }
-      return json({ balance: row.daily + row.bonus, dailyBalance: row.daily, bonusBalance: row.bonus, dailyTokens: DAILY_TOKENS, level: row.level, reward, resetsAt: "00:00 Europe/Istanbul" });
-    } else if (action !== "balance") {
-      return json({ error: "İşlem bulunamadı." }, 404);
-    }
-    return json({ balance: row.daily + row.bonus, dailyBalance: row.daily, bonusBalance: row.bonus, dailyTokens: DAILY_TOKENS, level: row.level, resetsAt: "00:00 Europe/Istanbul" });
-  }
-}
+
     if (action === "level") {
       const body = await request.json().catch(() => ({}));
       const reached = Math.max(1, Math.floor(Number(body.level) || 1));
@@ -261,9 +250,8 @@ export class DailyTokenBalance {
         this.sql.exec("UPDATE token_wallet SET level = ?, bonus = ? WHERE id = 1", row.level, row.bonus);
       }
       return json({ balance: row.daily + row.bonus, dailyBalance: row.daily, bonusBalance: row.bonus, dailyTokens: DAILY_TOKENS, level: row.level, reward, resetsAt: "00:00 Europe/Istanbul" });
-    } else if (action !== "balance") {
-      return json({ error: "İşlem bulunamadı." }, 404);
     }
+
     return json({ balance: row.daily + row.bonus, dailyBalance: row.daily, bonusBalance: row.bonus, dailyTokens: DAILY_TOKENS, level: row.level, resetsAt: "00:00 Europe/Istanbul" });
   }
 }
