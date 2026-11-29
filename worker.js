@@ -147,7 +147,14 @@ export default {
       if (!claims || !registeredUser(claims)) return json({ error: "Yayımlamadan önce yazar hesabına giriş yap." }, 401);
       try { return await moderatePublication(env, await request.json()); }
       catch (error) {
-        console.error("İçerik denetimi başarısız:", error);
+        const errorDetails = {
+          name: error?.name || typeof error,
+          message: typeof error?.message === "string" ? error.message : String(error),
+          code: error?.code ?? null,
+          status: error?.status ?? null,
+          stack: error?.stack ?? null
+        };
+        console.error("İçerik denetimi başarısız:", JSON.stringify(errorDetails));
         if (isNeuronLimitError(error)) {
           await markNeuronsExhausted(env);
           return neuronLimitResponse();
