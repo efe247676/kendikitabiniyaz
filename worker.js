@@ -45,6 +45,48 @@ async function verifyFirebaseToken(request) {
 
 function countWords(value) { return (String(value || "").trim().match(/\S+/g) || []).length; }
 
+function readModerationVerdict(result) {
+  let output = result?.response ?? result?.choices?.[0]?.message?.content;
+  if (output && typeof output === "object") {
+    if (output.response && typeof output.response === "object") output = output.response;
+    else if (output.decision) return output;
+    else if (typeof output.content === "string") output = output.content;
+  }
+  if (typeof output !== "string") throw new Error("AI denetimi metin yanıtı döndürmedi.");
+
+  const text = output
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .replace(/```(?:json)?/gi, "")
+    .trim();
+
+  // Yanıtın başında açıklama veya sonunda fazladan metin olsa bile JSON nesnesini bul.
+  for (let start = text.indexOf("{"); start !== -1; start = text.indexOf("{", start + 1)) {
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let i = start; i < text.length; i++) {
+      const char = text[i];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (char === "\\") escaped = true;
+        else if (char === '"') inString = false;
+        continue;
+      }
+      if (char === '"') inString = true;
+      else if (char === "{") depth++;
+      else if (char === "}" && --depth === 0) {
+        try {
+          const parsed = JSON.parse(text.slice(start, i + 1));
+          const verdict = parsed?.response && typeof parsed.response === "object" ? parsed.response : parsed;
+          if (verdict && typeof verdict === "object" && typeof verdict.decision === "string") return verdict;
+        } catch { /* Yanıttaki bir sonraki JSON nesnesini dene. */ }
+        break;
+      }
+    }
+  }
+  throw new Error("AI yanıtında geçerli denetim JSON'u bulunamadı.");
+}
+
 function dailyKey() {
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date()).map(x => [x.type, x.value]));
   return `${p.year}-${p.month}-${p.day}`;
@@ -126,9 +168,7 @@ async function moderatePublication(env, body) {
       }
       throw error;
     }
-    let raw = String(result?.response || result?.choices?.[0]?.message?.content || "").replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
-    let verdict;
-    try { verdict = JSON.parse(raw); } catch { throw new Error("İçerik denetimi yanıtı okunamadı."); }
+    const verdict = readModerationVerdict(result);
     if (verdict.decision !== "PASS") {
       return json({ approved: false, category: String(verdict.category || "inceleme").slice(0, 100), error: `Yayımlama durduruldu: ${String(verdict.reason || "İçerik insan incelemesi gerektiriyor.").slice(0, 400)} İçeriği düzenleyip tekrar deneyebilirsin.` }, 422);
     }
