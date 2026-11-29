@@ -58,8 +58,8 @@ function utcResetAt() {
 }
 
 async function neuronRequest(env, action, cost = 0) {
-  const id = env.NEURON_BUDGET.idFromName("neuron-budget");
-  return env.NEURON_BUDGET.get(id).fetch(`https://neuron-budget/${action}`, {
+  const id = env.TOKENS.idFromName("neuron-budget");
+  return env.TOKENS.get(id).fetch(`https://token-balance/${action}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ cost })
