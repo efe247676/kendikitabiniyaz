@@ -2,8 +2,6 @@ const PROJECT_ID = "kendikitabiniyaz-d2264";
 const ISSUER = `https://securetoken.google.com/${PROJECT_ID}`;
 const CERTS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 const TEXT_MODEL = "@cf/zai-org/glm-4.7-flash";
-const DAILY_TOKENS = 100;
-const WORDS_PER_LEVEL = 5000;
 // Yaklaşık koruma sınırı: günlük 10.000 Cloudflare neuron kotasının %85'i.
 const NEURON_BUDGET = 8500;
 const NEURON_COST = { moderatePerChunk: 25 };
@@ -60,8 +58,8 @@ function utcResetAt() {
 }
 
 async function neuronRequest(env, action, cost = 0) {
-  const id = env.TOKENS.idFromName("neuron-budget");
-  return env.TOKENS.get(id).fetch(`https://token-balance/${action}`, {
+  const id = env.NEURON_BUDGET.idFromName("neuron-budget");
+  return env.NEURON_BUDGET.get(id).fetch(`https://neuron-budget/${action}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ cost })
@@ -95,15 +93,6 @@ function neuronLimitResponse() {
     code: "NEURON_BUDGET_EXHAUSTED",
     resetAt: utcResetAt()
   }, 503);
-}
-
-async function tokenRequest(env, uid, action, payload = null) {
-  const id = env.TOKENS.idFromName(uid);
-  return env.TOKENS.get(id).fetch(`https://token-balance/${action}`, { method: "POST", headers: { "content-type": "application/json" }, body: payload ? JSON.stringify(payload) : "{}" });
-}
-
-function levelForWords(words) {
-  return Math.floor(Math.max(0, Number(words) || 0) / WORDS_PER_LEVEL) + 1;
 }
 
 function registeredUser(claims) { return !!claims?.firebase?.sign_in_provider && claims.firebase.sign_in_provider !== "anonymous"; }
@@ -150,29 +139,6 @@ async function moderatePublication(env, body) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname === "/api/tokens") {
-      if (request.method !== "GET") return json({ error: "Bu istek desteklenmiyor." }, 405);
-      const origin = request.headers.get("origin");
-      if (origin && origin !== url.origin) return json({ error: "İstek kaynağı doğrulanamadı." }, 403);
-      const claims = await verifyFirebaseToken(request);
-      if (!claims) return json({ error: "Oturum doğrulanamadı. Sayfayı yenileyip tekrar dene." }, 401);
-      if (!registeredUser(claims)) return json({ error: "Günlük token almak için önce Google veya e-posta hesabınla giriş yap." }, 403);
-      const result = await tokenRequest(env, claims.sub, "balance");
-      return new Response(result.body, { status: result.status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
-    }
-    if (url.pathname === "/api/tokens/level") {
-      if (request.method !== "POST") return json({ error: "Bu istek desteklenmiyor." }, 405);
-      const origin = request.headers.get("origin");
-      if (origin && origin !== url.origin) return json({ error: "İstek kaynağı doğrulanamadı." }, 403);
-      const claims = await verifyFirebaseToken(request);
-      if (!claims || !registeredUser(claims)) return json({ error: "Seviye tokeni için yazar hesabına giriş yap." }, 401);
-      const body = await request.json().catch(() => ({}));
-      const words = Math.max(0, Math.min(10000000, Math.floor(Number(body.words) || 0)));
-      const level = levelForWords(words);
-      if (Number(body.level) !== level) return json({ error: "Seviye bilgisi doğrulanamadı." }, 400);
-      const result = await tokenRequest(env, claims.sub, "level", { level });
-      return new Response(result.body, { status: result.status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
-    }
     if (url.pathname === "/api/moderate") {
       if (request.method !== "POST") return json({ error: "Bu istek desteklenmiyor." }, 405);
       const origin = request.headers.get("origin");
@@ -196,62 +162,34 @@ export default {
 export class DailyTokenBalance {
   constructor(ctx) {
     this.sql = ctx.storage.sql;
-    this.sql.exec("CREATE TABLE IF NOT EXISTS token_wallet (id INTEGER PRIMARY KEY CHECK(id = 1), day TEXT NOT NULL, daily INTEGER NOT NULL, bonus INTEGER NOT NULL, level INTEGER NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS neuron_wallet (id INTEGER PRIMARY KEY CHECK(id = 1), day TEXT NOT NULL, used INTEGER NOT NULL, exhausted INTEGER NOT NULL)");
   }
 
   async fetch(request) {
     const action = new URL(request.url).pathname.slice(1);
-    if (action === "reserve-neurons" || action === "exhaust-neurons") {
-      const today = utcDayKey();
-      let budget = this.sql.exec("SELECT day, used, exhausted FROM neuron_wallet WHERE id = 1").toArray()[0];
-      if (!budget) {
-        this.sql.exec("INSERT INTO neuron_wallet (id, day, used, exhausted) VALUES (1, ?, 0, 0)", today);
-        budget = { day: today, used: 0, exhausted: 0 };
-      } else if (budget.day !== today) {
-        this.sql.exec("UPDATE neuron_wallet SET day = ?, used = 0, exhausted = 0 WHERE id = 1", today);
-        budget = { day: today, used: 0, exhausted: 0 };
-      }
-      if (action === "exhaust-neurons") {
-        this.sql.exec("UPDATE neuron_wallet SET exhausted = 1 WHERE id = 1");
-        return json({ ok: false, used: budget.used, resetAt: utcResetAt() });
-      }
-      const body = await request.json().catch(() => ({}));
-      const cost = Math.max(1, Math.floor(Number(body.cost) || 1));
-      if (budget.exhausted || budget.used + cost > NEURON_BUDGET) {
-        return json({ ok: false, used: budget.used, resetAt: utcResetAt() }, 503);
-      }
-      budget.used += cost;
-      this.sql.exec("UPDATE neuron_wallet SET used = ? WHERE id = 1", budget.used);
-      return json({ ok: true, used: budget.used, budget: NEURON_BUDGET });
-    }
-
-    if (action !== "balance" && action !== "level") {
+    if (action !== "reserve-neurons" && action !== "exhaust-neurons") {
       return json({ error: "İşlem bulunamadı." }, 404);
     }
-    const today = dailyKey();
-    let row = this.sql.exec("SELECT day, daily, bonus, level FROM token_wallet WHERE id = 1").toArray()[0];
-    if (!row) {
-      this.sql.exec("INSERT INTO token_wallet (id, day, daily, bonus, level) VALUES (1, ?, ?, 0, 1)", today, DAILY_TOKENS);
-      row = { day: today, daily: DAILY_TOKENS, bonus: 0, level: 1 };
-    } else if (row.day !== today) {
-      this.sql.exec("UPDATE token_wallet SET day = ?, daily = ? WHERE id = 1", today, DAILY_TOKENS);
-      row.day = today;
-      row.daily = DAILY_TOKENS;
+    const today = utcDayKey();
+    let budget = this.sql.exec("SELECT day, used, exhausted FROM neuron_wallet WHERE id = 1").toArray()[0];
+    if (!budget) {
+      this.sql.exec("INSERT INTO neuron_wallet (id, day, used, exhausted) VALUES (1, ?, 0, 0)", today);
+      budget = { day: today, used: 0, exhausted: 0 };
+    } else if (budget.day !== today) {
+      this.sql.exec("UPDATE neuron_wallet SET day = ?, used = 0, exhausted = 0 WHERE id = 1", today);
+      budget = { day: today, used: 0, exhausted: 0 };
     }
-
-    if (action === "level") {
-      const body = await request.json().catch(() => ({}));
-      const reached = Math.max(1, Math.floor(Number(body.level) || 1));
-      const reward = Math.max(0, reached - row.level) * 10;
-      if (reward) {
-        row.level = reached;
-        row.bonus += reward;
-        this.sql.exec("UPDATE token_wallet SET level = ?, bonus = ? WHERE id = 1", row.level, row.bonus);
-      }
-      return json({ balance: row.daily + row.bonus, dailyBalance: row.daily, bonusBalance: row.bonus, dailyTokens: DAILY_TOKENS, level: row.level, reward, resetsAt: "00:00 Europe/Istanbul" });
+    if (action === "exhaust-neurons") {
+      this.sql.exec("UPDATE neuron_wallet SET exhausted = 1 WHERE id = 1");
+      return json({ ok: false, used: budget.used, resetAt: utcResetAt() });
     }
-
-    return json({ balance: row.daily + row.bonus, dailyBalance: row.daily, bonusBalance: row.bonus, dailyTokens: DAILY_TOKENS, level: row.level, resetsAt: "00:00 Europe/Istanbul" });
+    const body = await request.json().catch(() => ({}));
+    const cost = Math.max(1, Math.floor(Number(body.cost) || 1));
+    if (budget.exhausted || budget.used + cost > NEURON_BUDGET) {
+      return json({ ok: false, used: budget.used, resetAt: utcResetAt() }, 503);
+    }
+    budget.used += cost;
+    this.sql.exec("UPDATE neuron_wallet SET used = ? WHERE id = 1", budget.used);
+    return json({ ok: true, used: budget.used, budget: NEURON_BUDGET });
   }
 }
