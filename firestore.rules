@@ -10,6 +10,15 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/users/$(request.auth.uid)/publicationAgreements/$(request.resource.data.publicationAgreementId)).data.workId == request.resource.data.publicationWorkId
         && get(/databases/$(database)/documents/users/$(request.auth.uid)/publicationAgreements/$(request.resource.data.publicationAgreementId)).data.agreementVersion == request.resource.data.rightsAgreementVersion;
     }
+    match /users/{uid}/draftBooks/{bookId} {
+      allow read, create, update, delete: if request.auth != null && request.auth.uid == uid;
+      match /chapters/{partId} {
+        allow read, write: if request.auth != null && request.auth.uid == uid;
+      }
+    }
+    match /users/{uid}/draftPoems/{poemId} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
     match /users/{uid}/publicationAgreements/{agreementId} {
       allow read: if request.auth != null && request.auth.uid == uid;
       allow create: if request.auth != null
@@ -40,6 +49,19 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['views'])
           && request.resource.data.views == resource.data.get('views', 0) + 1);
       allow delete: if request.auth != null && resource.data.ownerUid == request.auth.uid;
+    }
+    match /publicBooks/{bookId}/chapters/{partId} {
+      allow read: if get(/databases/$(database)/documents/publicBooks/$(bookId)).data.published == true;
+      allow create, update: if request.auth != null
+        && get(/databases/$(database)/documents/publicBooks/$(bookId)).data.ownerUid == request.auth.uid
+        && get(/databases/$(database)/documents/publicBooks/$(bookId)).data.published == true
+        && request.resource.data.keys().hasOnly(['chapterIndex', 'partIndex', 'title', 'content'])
+        && request.resource.data.chapterIndex is int
+        && request.resource.data.partIndex is int
+        && request.resource.data.title is string
+        && request.resource.data.content is string;
+      allow delete: if request.auth != null
+        && get(/databases/$(database)/documents/publicBooks/$(bookId)).data.ownerUid == request.auth.uid;
     }
     match /publicPoems/{poemId} {
       allow read: if resource.data.published == true;
