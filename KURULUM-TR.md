@@ -1,41 +1,35 @@
-# Kendikitabınıyaz — Hosting hazırlığı
+# Kendikitabınıyaz: eşitleme ve uzun kitap güncellemesi
 
-Bu adım siteyi **yayımlamaz**. Sadece Firebase aracını kurar, Firebase hesabına giriş yaptırır ve Hosting klasörünü hazırlar.
+Bu paket site dosyalarını ve Firestore kurallarını içerir. Site Cloudflare'da çalışmaya devam eder; Firebase burada Google girişi ve kitap taslaklarını güvenli biçimde saklamak için kullanılır.
 
-## Hosting’i hazırlama
+## GitHub ve Cloudflare dosyaları
 
-1. Bilgisayarda Node.js kurulu olmalı.
-2. Paketi açıp `Kendikitabiniyaz-app` klasörüne gir.
-3. `FIREBASE-HOSTING-HAZIRLA.bat` dosyasına çift tıkla.
-4. Tarayıcıda Firebase hesabına giriş yap. Kurulum sorularında mevcut `kendikitabiniyaz-d2264` projesini kullan, site klasörü olarak `public` seç ve mevcut `public/index.html` dosyasını değiştirme. GitHub ile otomatik yayımlama sorulursa hayır de.
+ZIP'i aç. Dosyaları mevcut `Kendikitabiniyaz` projenin içine aynı klasör yapısıyla kopyala ve sorarsa üzerine yaz:
 
-Bu adım yalnızca Hosting ayarlarını hazırlar. Google, E-posta/Parola ve Anonim giriş yöntemlerini Firebase Console > Authentication > Giriş yöntemleri bölümünden ayrı ayrı açabilirsin. Bu dosya siteyi yayımlamaz.
+- `public/index.html` → projenin `public` klasörüne
+- `worker.js` → projenin ana klasörüne
+- `wrangler.jsonc` → projenin ana klasörüne
 
-## Ücret bilgisi
+Sonra bu üç dosyayı GitHub'a gönder. Cloudflare'daki GitHub bağlantısı açıksa dağıtım otomatik başlar. Bu paket Firebase Hosting'i yayımlamaz ve onu kullanman gerekmez.
 
-Firebase Hosting’in Spark planında ücretsiz kotası vardır: 10 GB depolama ve ayda 10 GB veri aktarımı. Kota aşılırsa ücretsiz planda yayına alma işlemleri veya site erişimi sınırlanabilir. [Firebase Hosting kullanım sınırları](https://firebase.google.com/docs/hosting/usage-quotas-pricing)
+## Firestore kurallarını bir kez yayımla
 
-## Yapay zekâ
+1. Firebase Console'da `kendikitabiniyaz-d2264` projesini aç.
+2. **Firestore Database → Rules** sayfasına gir.
+3. Bu paketteki `firestore.rules` dosyasının tamamını kurallar alanına kopyala ve **Publish / Yayınla** düğmesine bas.
 
-Yayımlama öncesi içerik denetimi Cloudflare Worker üzerinden çalışır. Site Firebase Hosting'de açık kalabilir; bu Worker yalnızca içerik denetimini ve neuron sınırını yürütür. `wrangler.jsonc` dosyası `kendikitabiniyaz.com/api/*` isteklerini Worker'a yönlendirecek şekilde ayarlanmıştır.
+Bu adım olmadan taslak eşitleme güvenlik nedeniyle çalışmaz. Kurallar her yazarın taslaklarını yalnızca kendi Google hesabına ait Firebase UID'sine kapatır.
 
-Yapay zekâ API sunucusunu yayımlamak için `YAPAY-ZEKA-BAGLANTISINI-YAYINLA.bat` dosyasına çift tıklayın. Önce Node.js kurulu olmalı. Açılan tarayıcıda Cloudflare hesabına giriş yapıp izin verin. Bu işlem ana sayfanın Firebase Hosting'deki dosyalarını değiştirmez; yalnızca Cloudflare API sunucusunu yayımlar ve `/api/*` yollarına bağlar. Özel alan adının Cloudflare DNS'inde etkin olması ve ilgili DNS kaydının proxy üzerinden (turuncu bulut) geçmesi gerekir; proxy durumu doğru değilse, DNS ayarlarını değiştirmeden önce hata mesajını kontrol edin.
+## Telefonda ve bilgisayarda eşitleme
 
-İçerik denetimi istekleri Cloudflare üzerinden işlenir ve Cloudflare kullanımı ücret çıkarabilir. Güncel limit ve ücretleri Cloudflare hesabında kontrol edin.
+1. Yeni dosyalar dağıtıldıktan ve Firestore kuralları yayımlandıktan sonra, taslaklarının bulunduğu bilgisayarda siteyi açıp Google hesabınla giriş yap.
+2. “Taslakların bu Google hesabıyla eşitlendi.” mesajını bekle. Bu, bilgisayardaki taslakların Firebase'e kaydedildiğini gösterir.
+3. Telefonda aynı siteyi aç, aynı Google hesabıyla giriş yap ve **Kitaplığım** sayfasını yenile.
 
-Worker'da ayrıca içerik denetimi için günlük 8.500 tahmini neuron sınırı vardır. İçerik denetiminin her 9.000 karakterlik parçası 25 tahmini birim kullanır. Bu, Cloudflare'ın gerçek tüketimini birebir ölçmez; bu Worker'ın isteklerini sınırlayan emniyet paylı bir tahmindir. Sayaç UTC 00.00'da (Türkiye saatiyle 03.00) sıfırlanır. Cloudflare gerçek ücretsiz kotayı daha önce doldurursa Worker o günün kalanında AI isteklerini durdurur.
+İlk eşitleme için bilgisayardaki kitaplık boş kalmamalı; önce taslaklarını bulundukları cihazda açıp giriş yap. Anonim oturumla oluşturulmuş taslaklar başka bir Google hesabına kendiliğinden taşınmaz.
 
+## Uzun kitaplar
 
-## Yazar seviyeleri
+Kitap metni artık tek Firestore belgesine sıkıştırılmıyor: kitap bilgileri ve bölümleri ayrı kaydediliyor. Bu, tek belge boyutu yüzünden yayımlanamama sorununu giderir. İçerik denetimi yine en fazla 1,4 milyon karakter ve 200 bölüm kabul eder; günlük tahmini AI sınırı dolduğunda denetim sonraki yenilenmeye kadar durabilir.
 
-Yazar seviyesi kitap ve şiirlerdeki toplam kelime sayısına göre her 5.000 kelimede bir artar. Ana sayfada yazar seviyesi gösterilir; öne çıkan kitap sıralamasında görüntülenme sayısına ek olarak yazar seviyesinden de puan alınır.
-
-
-## Yayın öncesi otomatik içerik kontrolü
-
-Herkese açık kitap ve şiirler yayımlanmadan önce Cloudflare Worker içindeki Workers AI ile ön denetimden geçer. Kesin politika riski görülen içerik yayımlanmaz; otomatik denetim yanıt vermezse de yayımlama kapalı kalır. Bu resmî bir Google denetim aracı değildir ve Google incelemesini veya site sahibinin içerikleri takip etme yükümlülüğünü ortadan kaldırmaz. Worker dağıtılıp siteye bağlanmadan bu kontrol çalışmaz.
-
-
-## İletişim mesajları ve içerik bildirimleri
-
-Ana sayfanın altındaki Hakkında ve İletişim bağlantıları açıklama ve iletişim formunu açar. Herkese açık kitap/şiir sayfalarında Bildir düğmesi bulunur. Formlar kişisel iletişim mesajı veya içerik bildirimi olarak Firestore'daki siteInbox koleksiyonuna özel şekilde kaydedilir; web ziyaretçileri bunları okuyamaz. Site yöneticisi gelen kutusunu Firebase Console > Firestore Database > Data bölümünden inceleyebilir. Bu koleksiyon kurallarının çalışması için güncel firestore.rules dosyasını Firebase'e yüklemek gerekir.
+Eski yayımlanmış kitaplar eski biçimde okunmaya devam eder.
